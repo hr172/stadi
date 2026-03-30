@@ -1,0 +1,107 @@
+{% extends "partials/base.html" %}
+{% block content %}
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="card shadow-lg">
+                <div class="card-header bg-primary text-white text-center">
+                    <h3> Gate Terminal - Kasarani Stadium</h3>
+                    <small>Gate #{{ gate_id }}</small>
+                </div>
+                <div class="card-body text-center">
+                    <div id="scanner-area">
+                        <div class="mb-4">
+                            <div class="display-1 mb-3"></div>
+                            <h4>Enter TOTP Code</h4>
+                            <input type="text" id="totpCode" class="form-control form-control-lg text-center" maxlength="6" placeholder="000000" style="font-size: 2rem; letter-spacing: 5px;">
+                        </div>
+                        <button id="validateBtn" class="btn btn-success btn-lg w-100">Validate & Grant Access</button>
+                    </div>
+                    
+                    <div id="result-area" style="display: none;">
+                        <div id="result-message" class="alert"></div>
+                        <button id="newScanBtn" class="btn btn-secondary mt-3">Scan Another Ticket</button>
+                    </div>
+                    
+                    <hr class="my-4">
+                    
+                    <div class="text-muted">
+                        <small> Re-entry allowed once per match day (until midnight)</small><br>
+                        <small> TOTP codes refresh every 30 seconds</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const gateId = {{ gate_id }};
+    
+    document.getElementById('validateBtn').addEventListener('click', async () => {
+        const code = document.getElementById('totpCode').value;
+        if (code.length !== 6) {
+            showResult('Please enter a 6-digit code', 'danger');
+            return;
+        }
+        
+        document.getElementById('validateBtn').disabled = true;
+        document.getElementById('validateBtn').innerHTML = '<span class="spinner-border spinner-border-sm"></span> Validating...';
+        
+        try {
+            const response = await fetch('/gate/validate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code: code, gate_id: gateId })
+            });
+            const data = await response.json();
+            
+            if (data.success) {
+                let message = ` ACCESS GRANTED - ${data.message}`;
+                if (data.entry_type === 'reentry') {
+                    message = ` RE-ENTRY GRANTED - ${data.message}`;
+                }
+                showResult(message, 'success');
+                playSound('grant');
+            } else {
+                showResult(` ACCESS DENIED - ${data.message}`, 'danger');
+                playSound('deny');
+            }
+        } catch (error) {
+            showResult(' Validation error. Please try again.', 'danger');
+        } finally {
+            document.getElementById('validateBtn').disabled = false;
+            document.getElementById('validateBtn').innerHTML = 'Validate & Grant Access';
+            document.getElementById('totpCode').value = '';
+        }
+    });
+    
+    document.getElementById('newScanBtn').addEventListener('click', () => {
+        document.getElementById('result-area').style.display = 'none';
+        document.getElementById('scanner-area').style.display = 'block';
+        document.getElementById('totpCode').value = '';
+    });
+    
+    function showResult(message, type) {
+        const resultArea = document.getElementById('result-area');
+        const resultMsg = document.getElementById('result-message');
+        resultMsg.className = `alert alert-${type}`;
+        resultMsg.innerHTML = message;
+        document.getElementById('scanner-area').style.display = 'none';
+        resultArea.style.display = 'block';
+    }
+    
+    function playSound(type) {
+        // Optional: Add beep sounds
+        const audio = new Audio(type === 'grant' ? '/static/sounds/grant.wav' : '/static/sounds/deny.wav');
+        audio.play().catch(e => console.log('Audio not supported'));
+    }
+    
+    // Auto-focus and auto-submit on 6 digits
+    document.getElementById('totpCode').addEventListener('input', (e) => {
+        if (e.target.value.length === 6) {
+            document.getElementById('validateBtn').click();
+        }
+    });
+</script>
+{% endblock %}
